@@ -30,6 +30,8 @@ import com.example.grocerybudgetapp.auth.AuthManager
 import com.example.grocerybudgetapp.util.DateUtils
 import java.io.FileOutputStream
 
+import com.google.android.material.bottomnavigation.BottomNavigationView
+
 class ReportsActivity : AppCompatActivity() {
 
     private var totalBudget: Double = 0.0
@@ -128,18 +130,7 @@ class ReportsActivity : AppCompatActivity() {
     }
 
     private fun getCurrentBudget(): Float {
-
-        val sharedPref = getSharedPreferences("BUDGET_DATA", MODE_PRIVATE)
-
-        val month = sharedPref.getString("last_month", null)
-        val year = sharedPref.getString("last_year", null)
-
-        return if (month != null && year != null) {
-            val key = "budget_${month}_${year}"
-            sharedPref.getFloat(key, 0f)
-        } else {
-            0f
-        }
+        return storage.getActiveBudget().toFloat()
     }
     private fun getMonthStartMillis(cal: Calendar, monthsAgo: Int): Long {
         val c = cal.clone() as Calendar
@@ -175,18 +166,14 @@ class ReportsActivity : AppCompatActivity() {
             weekLabels.add("W${weeks - i}")
             entries.add(BarEntry(weeks - 1 - i.toFloat(), sum.toFloat()))
         }
+        val primaryTextColor = androidx.core.content.ContextCompat.getColor(this, R.color.text_primary)
         val set = BarDataSet(entries, getString(R.string.total_spent)).apply {
             color = Color.parseColor("#0D9488")
+            valueTextColor = primaryTextColor
+            valueTextSize = 11f
             valueFormatter = object : ValueFormatter() { override fun getFormattedValue(value: Float) = "%,.0f".format(value) }
         }
-        chart.data = BarData(set)
-        chart.xAxis.apply { position = XAxis.XAxisPosition.BOTTOM; setDrawGridLines(false); valueFormatter = IndexAxisValueFormatter(weekLabels) }
-        chart.axisLeft.setDrawGridLines(false)
-        chart.axisRight.isEnabled = false
-        chart.description.isEnabled = false
-        chart.legend.isEnabled = false
-        chart.setFitBars(true)
-        chart.invalidate()
+        applyChartTheme(chart, set, weekLabels)
     }
 
     private fun setupMonthlyChart(chart: BarChart, list: List<GroceryItem>) {
@@ -202,16 +189,39 @@ class ReportsActivity : AppCompatActivity() {
             monthLabels.add(SimpleDateFormat("MMM", Locale.getDefault()).format(labelCal.time))
             entries.add(BarEntry(months - 1 - i.toFloat(), sum.toFloat()))
         }
+        val primaryTextColor = androidx.core.content.ContextCompat.getColor(this, R.color.text_primary)
         val set = BarDataSet(entries, getString(R.string.total_spent)).apply {
             color = Color.parseColor("#F59E0B")
+            valueTextColor = primaryTextColor
+            valueTextSize = 11f
             valueFormatter = object : ValueFormatter() { override fun getFormattedValue(value: Float) = "%,.0f".format(value) }
         }
+        applyChartTheme(chart, set, monthLabels)
+    }
+
+    private fun applyChartTheme(chart: BarChart, set: BarDataSet, labels: List<String>) {
+        val secondaryTextColor = androidx.core.content.ContextCompat.getColor(this, R.color.text_secondary)
+        val axisLineColor = androidx.core.content.ContextCompat.getColor(this, R.color.text_hint)
+
         chart.data = BarData(set)
-        chart.xAxis.apply { position = XAxis.XAxisPosition.BOTTOM; setDrawGridLines(false); valueFormatter = IndexAxisValueFormatter(monthLabels) }
-        chart.axisLeft.setDrawGridLines(false)
+        chart.xAxis.apply {
+            position = XAxis.XAxisPosition.BOTTOM
+            setDrawGridLines(false)
+            textColor = secondaryTextColor
+            this.axisLineColor = axisLineColor
+            granularity = 1f
+            valueFormatter = IndexAxisValueFormatter(labels)
+        }
+        chart.axisLeft.apply {
+            setDrawGridLines(false)
+            textColor = secondaryTextColor
+            this.axisLineColor = axisLineColor
+            axisMinimum = 0f
+        }
         chart.axisRight.isEnabled = false
         chart.description.isEnabled = false
         chart.legend.isEnabled = false
+        chart.setNoDataTextColor(secondaryTextColor)
         chart.setFitBars(true)
         chart.invalidate()
     }

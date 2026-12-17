@@ -6,18 +6,23 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SearchView
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.grocerybudgetapp.adapter.GroceryAdapter
 import com.example.grocerybudgetapp.auth.AuthManager
 import com.example.grocerybudgetapp.storage.StorageService
 import com.google.android.material.bottomnavigation.BottomNavigationView
-import com.google.android.material.floatingactionbutton.FloatingActionButton
-import java.util.Collections.list
-import java.util.Calendar
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.snackbar.Snackbar
+
 class MainActivity : AppCompatActivity() {
 
     private lateinit var recyclerView: RecyclerView
@@ -32,6 +37,20 @@ class MainActivity : AppCompatActivity() {
 
     var spent: Double = 0.0
     private var searchQuery = ""
+    private var selectedCategory = "All"
+
+    private val itemEditorLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            groceryList.clear()
+            groceryList.addAll(storage.getGroceryList())
+            loadBudget()
+            updateBudgetUI()
+            setupCategoryChips()
+            refreshUI()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,20 +66,6 @@ class MainActivity : AppCompatActivity() {
 
 
         totalBudgetText = findViewById(R.id.totalBudget)
-        val sharedPref = getSharedPreferences("BUDGET_DATA", MODE_PRIVATE)
-
-        val month = sharedPref.getString("last_month", null)
-        val year = sharedPref.getString("last_year", null)
-
-        val budget = if (month != null && year != null) {
-            val key = "budget_${month}_${year}"
-            sharedPref.getFloat(key, 0f)
-        } else {
-            0f
-        }
-
-
-        totalBudgetText = findViewById(R.id.totalBudget)
         recyclerView = findViewById(R.id.recyclerView)
         emptyState = findViewById(R.id.emptyState)
 
@@ -71,114 +76,98 @@ class MainActivity : AppCompatActivity() {
         recyclerView.layoutManager = LinearLayoutManager(this)
 
         adapter = GroceryAdapter(
-            itemList = groceryList,
-            storage = storage,
             onDeleteClick = { item -> deleteItem(item) },
             onEditClick = { item, position -> editItem(item, position) },
-            overBudgetIndexProvider = { getOverBudgetIndex() }
+            onTogglePurchased = { item -> togglePurchased(item) }
         )
 
         recyclerView.adapter = adapter
+        attachSwipeToDelete()
 
-        findViewById<FloatingActionButton>(R.id.fabAdd).setOnClickListener {
-            startActivityForResult(Intent(this, AddItemActivity::class.java), 100)
+        findViewById<View>(R.id.btnAddItem).setOnClickListener {
+            itemEditorLauncher.launch(Intent(this, AddItemActivity::class.java))
         }
 
-        findViewById<FloatingActionButton>(R.id.fabBudget).setOnClickListener {
+        findViewById<View>(R.id.btnSetBudget).setOnClickListener {
             startActivity(Intent(this, BudgetActivity::class.java))
         }
         loadBudget()
+        setupCategoryChips()
         setupBottomNav()
-
     }
+
     private fun loadBudget() {
-
-        val sharedPref = getSharedPreferences("BUDGET_DATA", MODE_PRIVATE)
-
-        val month = sharedPref.getString("last_month", null)
-        val year = sharedPref.getString("last_year", null)
-
-        totalBudget = if (month != null && year != null) {
-            val key = "budget_${month}_${year}"
-            sharedPref.getFloat(key, 0f).toDouble()
-        } else {
-            0.0
-        }
+        val monthYear = storage.getActiveMonthYear()
+        totalBudget = storage.getActiveBudget()
 
         val tvMonthYear = findViewById<TextView>(R.id.tvMonthYear)
-
-        tvMonthYear.text = if (month != null && year != null) {
-            "$month $year"
+        tvMonthYear.text = if (monthYear != null) {
+            "${monthYear.first} ${monthYear.second}"
         } else {
             "No Budget Set"
         }
 
-        totalBudgetText.text = "PKR $totalBudget"
+        totalBudgetText.text = getString(R.string.currency_format, "%,d".format(totalBudget.toInt()))
     }
 
     private fun updateBudgetUI() {
-
         spent = groceryList.sumOf { it.price }
-
         val remaining = totalBudget - spent
 
-        findViewById<TextView>(R.id.totalBudget).text =
-            "PKR: $totalBudget"
-
+        totalBudgetText.text = getString(R.string.currency_format, "%,d".format(totalBudget.toInt()))
         findViewById<TextView>(R.id.remainingBudget).text =
-            "PKR: $remaining"
+            getString(R.string.currency_format, "%,d".format(remaining.toInt()))
+        findViewById<TextView>(R.id.tvSpent).text =
+            getString(R.string.currency_format, "%,d".format(spent.toInt()))
 
-        val progress = if (totalBudget > 0) {
-            ((spent / totalBudget) * 100).toInt()
-        } else 0
+        val rawPercent = if (totalBudget > 0) ((spent / totalBudget) * 100).toInt() else 0
+        findViewById<TextView>(R.id.tvPercentUsed).text = "SPENT ($rawPercent%)"
 
-        findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(
-            R.id.budgetProgressBar
-        ).progress = progress
+        val progress = rawPercent.coerceIn(0, 100)
 
-        //  ALERT LOGIC (THIS WAS MISSING)
+        val progressBar = findViewById<LinearProgressIndicator>(R.id.budgetProgressBar)
+        progressBar.setProgressCompat(progress, true)
+
+        val indicatorColorRes = when {
+            totalBudget == 0.0 -> R.color.white
+            spent > totalBudget -> R.color.budget_critical
+            remaining <= totalBudget * 0.2 -> R.color.budget_warning
+            else -> R.color.white
+        }
+        progressBar.setIndicatorColor(ContextCompat.getColor(this, indicatorColorRes))
+
         val warningText = findViewById<TextView>(R.id.txtWarning)
 
         when {
-
             totalBudget == 0.0 -> {
                 warningText.text = "Set your budget first"
+                warningText.visibility = View.VISIBLE
             }
-
             spent > totalBudget -> {
                 warningText.text = "⚠ Budget Exceeded!"
+                warningText.visibility = View.VISIBLE
             }
-
             remaining <= totalBudget * 0.2 -> {
                 warningText.text = "⚠ Low Budget Warning!"
+                warningText.visibility = View.VISIBLE
             }
-
             else -> {
                 warningText.text = ""
+                warningText.visibility = View.GONE
             }
-
         }
         if (spent > totalBudget && totalBudget > 0) {
-
-            val sharedPref = getSharedPreferences("BUDGET_DATA", MODE_PRIVATE)
-            val alreadyWarned = sharedPref.getBoolean("budget_warning_shown", false)
-
-            if (!alreadyWarned) {
-
+            if (!storage.isBudgetWarningShown()) {
                 AlertDialog.Builder(this)
                     .setTitle("Budget Exceeded")
-                    .setMessage("You have exceeded your budget by Rs: ${(spent - totalBudget)}. Do you want to increase it?")
+                    .setMessage("You have exceeded your budget by PKR ${"%,d".format((spent - totalBudget).toInt())}. Do you want to increase it?")
                     .setPositiveButton("Increase") { _, _ ->
                         startActivity(Intent(this, BudgetActivity::class.java))
                     }
                     .setNegativeButton("Cancel", null)
                     .show()
 
-
-
-                sharedPref.edit()
-                    .putBoolean("budget_warning_shown", true)
-                    .apply()
+                storage.setBudgetWarningShown(true)
             }
         }
 
@@ -217,8 +206,9 @@ class MainActivity : AppCompatActivity() {
         groceryList.clear()
         groceryList.addAll(storage.getGroceryList())
 
-        updateBudgetUI()
         loadBudget()
+        updateBudgetUI()
+        setupCategoryChips()
         refreshUI()
 
         val bottomNav = findViewById<BottomNavigationView>(R.id.bottomNav)
@@ -228,28 +218,105 @@ class MainActivity : AppCompatActivity() {
             bottomNav.menu.findItem(R.id.nav_home).isChecked = true
         }
     }
-    private fun refreshUI() {
+    private fun setupCategoryChips() {
+        val chipGroup = findViewById<ChipGroup>(R.id.chipGroupCategories)
+        val categories = listOf("All") + storage.getCategories()
+        if (!categories.contains(selectedCategory)) selectedCategory = "All"
 
-        filteredList = if (searchQuery.isEmpty()) {
-            groceryList
-        } else {
-            groceryList.filter {
-                it.name.contains(searchQuery, ignoreCase = true)
-            }.toMutableList()
+        chipGroup.setOnCheckedStateChangeListener(null)
+        chipGroup.removeAllViews()
+
+        categories.forEach { category ->
+            val chip = Chip(this).apply {
+                id = View.generateViewId()
+                text = category
+                isCheckable = true
+                isChecked = category == selectedCategory
+                setChipBackgroundColorResource(R.color.surface)
+                setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                chipStrokeWidth = 2f
+                setChipStrokeColorResource(
+                    if (category == selectedCategory) R.color.primary else R.color.text_hint
+                )
+            }
+            chipGroup.addView(chip)
         }
 
-        adapter = GroceryAdapter(
-            itemList = filteredList,
-            storage = storage,
-            onDeleteClick = { item -> deleteItem(item) },
-            onEditClick = { item, position -> editItem(item, position) },
-            overBudgetIndexProvider = { getOverBudgetIndex() }
-        )
+        chipGroup.setOnCheckedStateChangeListener { group, checkedIds ->
+            val checkedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            val chip = group.findViewById<Chip>(checkedId) ?: return@setOnCheckedStateChangeListener
+            selectedCategory = chip.text.toString()
+            for (i in 0 until group.childCount) {
+                val child = group.getChildAt(i) as? Chip ?: continue
+                child.setChipStrokeColorResource(
+                    if (child.id == checkedId) R.color.primary else R.color.text_hint
+                )
+            }
+            refreshUI()
+        }
+    }
 
-        recyclerView.adapter = adapter
+    private fun togglePurchased(item: GroceryItem) {
+        val index = groceryList.indexOfFirst {
+            if (item.id.isNotEmpty()) it.id == item.id else it.addedAt == item.addedAt && it.name == item.name
+        }
+        if (index == -1) return
+        groceryList[index] = groceryList[index].copy(isPurchased = !groceryList[index].isPurchased)
+        storage.saveGroceryList(groceryList)
+        refreshUI()
+    }
+
+    private fun refreshUI() {
+        filteredList = groceryList.filter { item ->
+            val matchesSearch = searchQuery.isEmpty() || item.name.contains(searchQuery, ignoreCase = true)
+            val matchesCategory = selectedCategory == "All" || item.category.equals(selectedCategory, ignoreCase = true)
+            matchesSearch && matchesCategory
+        }.toMutableList()
+
+        adapter.submitItems(filteredList, getOverBudgetIndex())
+
+        val filteredSpent = filteredList.sumOf { it.price }
+        findViewById<TextView>(R.id.tvListSummary).text =
+            "${filteredList.size} items · PKR ${"%,d".format(filteredSpent.toInt())} spent"
 
         emptyState.visibility =
             if (filteredList.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun attachSwipeToDelete() {
+        val callback = object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
+            override fun onMove(
+                rv: RecyclerView,
+                vh: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder
+            ) = false
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
+                val pos = viewHolder.bindingAdapterPosition
+                if (pos == RecyclerView.NO_POSITION || pos >= filteredList.size) return
+
+                val removedItem = filteredList[pos]
+                val originalIndex = groceryList.indexOf(removedItem)
+                if (originalIndex == -1) return
+
+                groceryList.removeAt(originalIndex)
+                storage.saveGroceryList(groceryList)
+                updateBudgetUI()
+                refreshUI()
+
+                Snackbar.make(recyclerView, "Removed \"${removedItem.name}\"", Snackbar.LENGTH_LONG)
+                    .setAnchorView(findViewById(R.id.bottomNav))
+                    .setAction("Undo") {
+                        val restoreIndex = originalIndex.coerceIn(0, groceryList.size)
+                        groceryList.add(restoreIndex, removedItem)
+                        storage.saveGroceryList(groceryList)
+                        updateBudgetUI()
+                        refreshUI()
+                    }
+                    .show()
+            }
+        }
+        ItemTouchHelper(callback).attachToRecyclerView(recyclerView)
     }
 
     private fun deleteItem(item: GroceryItem) {
@@ -283,7 +350,7 @@ class MainActivity : AppCompatActivity() {
         intent.putExtra("paymentMode", item.paymentMode)
         intent.putExtra("addedAt", item.addedAt)
 
-        startActivityForResult(intent, 200)
+        itemEditorLauncher.launch(intent)
     }
     private fun sortList(type: String) {
 
@@ -298,35 +365,22 @@ class MainActivity : AppCompatActivity() {
             "high_low" -> groceryList.sortByDescending { it.price }
         }
 
-        storage.saveGroceryList(groceryList)  // IMPORTANT FIX
+        storage.saveGroceryList(groceryList)
 
         refreshUI()
     }
 
     private fun getOverBudgetIndex(): Int {
-
         var runningTotal = 0.0
-
-        val sharedPref = getSharedPreferences("BUDGET_DATA", MODE_PRIVATE)
-
-        val month = sharedPref.getString("last_month", null)
-        val year = sharedPref.getString("last_year", null)
-
-        val budget = if (month != null && year != null) {
-            val key = "budget_${month}_${year}"
-            sharedPref.getFloat(key, 0f).toDouble()
-        } else {
-            0.0
-        }
+        val budget = storage.getActiveBudget()
+        if (budget <= 0.0) return -1
 
         groceryList.forEachIndexed { index, item ->
             runningTotal += item.price
-
             if (runningTotal > budget) {
                 return index
             }
         }
-
         return -1
     }
     override fun onCreateOptionsMenu(menu: Menu?): Boolean {
@@ -346,18 +400,7 @@ class MainActivity : AppCompatActivity() {
 
         return true
     }
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
 
-        if (resultCode == RESULT_OK) {
-
-            groceryList.clear()
-            groceryList.addAll(storage.getGroceryList())
-
-            updateBudgetUI()
-            refreshUI()
-        }
-    }
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.action_reports -> {

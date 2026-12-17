@@ -15,7 +15,8 @@ data class GroceryItem(
     val paymentMode: String = PaymentMode.CASH,
     val category: String = ItemCategory.FOOD,
     val id: String = "",
-    val addedAt: Long = System.currentTimeMillis()
+    val addedAt: Long = System.currentTimeMillis(),
+    val isPurchased: Boolean = false
 ) : Parcelable {
 
 

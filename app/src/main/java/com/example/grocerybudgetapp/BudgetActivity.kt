@@ -8,12 +8,14 @@ import android.widget.Spinner
 import androidx.appcompat.app.AppCompatActivity
 import com.example.grocerybudgetapp.auth.AuthManager
 import com.example.grocerybudgetapp.storage.StorageService
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import java.util.Calendar
+
 class BudgetActivity : AppCompatActivity() {
 
     private lateinit var etTotalBudget: TextInputEditText
@@ -49,6 +51,7 @@ class BudgetActivity : AppCompatActivity() {
         btnViewHistory.setOnClickListener {
             startActivity(Intent(this, BudgetHistoryActivity::class.java))
         }
+
     }
 
     private fun setupSpinners() {
@@ -103,28 +106,9 @@ class BudgetActivity : AppCompatActivity() {
         val selectedMonth = monthSpinner.selectedItem.toString()
         val selectedYear = yearSpinner.selectedItem.toString()
 
-        val sharedPref = getSharedPreferences("BUDGET_DATA", MODE_PRIVATE)
-
-        val key = "budget_${selectedMonth}_${selectedYear}"
-
-        sharedPref.edit()
-            .putFloat(key, budgetValue.toFloat())
-            .putString("last_month", selectedMonth)
-            .putString("last_year", selectedYear)
-            .putBoolean("budget_warning_shown", false)
-            .apply()
-
-        // ---------------- HISTORY SAVE ----------------
-
-        val historyPref = getSharedPreferences("BUDGET_HISTORY", MODE_PRIVATE)
-        val gson = Gson()
-
-        val json = historyPref.getString("history_list", "[]")
-
-        val type = object : TypeToken<MutableList<BudgetHistory>>() {}.type
-
-        val list: MutableList<BudgetHistory> =
-            gson.fromJson(json, type) ?: mutableListOf()
+        val email = AuthManager.getCurrentUserEmail(this)
+        val storage = StorageService(this, email)
+        storage.saveActiveBudget(selectedMonth, selectedYear, budgetValue)
 
         val entry = BudgetHistory(
             selectedMonth,
@@ -132,18 +116,14 @@ class BudgetActivity : AppCompatActivity() {
             budgetValue,
             System.currentTimeMillis()
         )
-
-        list.add(entry)
-
-        historyPref.edit()
-            .putString("history_list", gson.toJson(list))
-            .apply()
+        storage.addBudgetHistory(entry)
 
         Snackbar.make(btnSaveBudget, "Budget Saved Successfully", Snackbar.LENGTH_SHORT).show()
-
-        android.util.Log.d("HISTORY_SAVE", gson.toJson(list))
 
         setResult(Activity.RESULT_OK)
         finish()
     }
+
+
+
 }

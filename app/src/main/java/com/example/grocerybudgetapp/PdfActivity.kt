@@ -36,27 +36,18 @@ class PdfActivity : AppCompatActivity() {
 
         val storage = StorageService(this, email)
         val groceryList = storage.getGroceryList()
-        val sharedPref = getSharedPreferences("BUDGET_DATA", MODE_PRIVATE)
-
-        val month = sharedPref.getString("last_month", null)
-        val year = sharedPref.getString("last_year", null)
-
-        val budget = if (month != null && year != null) {
-            val key = "budget_${month}_${year}"
-            sharedPref.getFloat(key, 0f)
-        } else {
-            0f
-        }
+        val budget = storage.getActiveBudget()
         val spent = groceryList.sumOf { it.price }
 
         val remaining = budget - spent
 
         val rows = groceryList.joinToString("") { item ->
+            val safeName = android.text.TextUtils.htmlEncode(item.name)
             """
             <tr>
-                <td>${item.name}</td>
-                <td>${item.price}</td>
-                <td>${item.quantity}</td>
+                <td>$safeName</td>
+                <td>PKR ${"%,d".format(item.price.toInt())}</td>
+                <td>${"%,.0f".format(item.quantity)}</td>
             </tr>
             """
         }
@@ -79,9 +70,9 @@ class PdfActivity : AppCompatActivity() {
             <h2>Grocery Budget Report</h2>
 
             <div class="summary">
-                <p><b>Total Budget:</b> $budget</p>
-                <p><b>Total Spent:</b> $spent</p>
-                <p><b>Remaining:</b> $remaining</p>
+                <p><b>Total Budget:</b> PKR ${"%,d".format(budget.toInt())}</p>
+                <p><b>Total Spent:</b> PKR ${"%,d".format(spent.toInt())}</p>
+                <p><b>Remaining:</b> PKR ${"%,d".format(remaining.toInt())}</p>
             </div>
 
             <table border="1">
@@ -97,31 +88,54 @@ class PdfActivity : AppCompatActivity() {
             </html>
         """.trimIndent()
 
-        webView.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-
-                webView.postDelayed({
-                    askFileNameAndSavePdf()
-                }, 1500)
-            }
-        }
-
         webView.loadDataWithBaseURL(null, htmlContent, "text/html", "UTF-8", null)
+
+        findViewById<com.google.android.material.floatingactionbutton.FloatingActionButton>(R.id.fabCreatePdf)
+            .setOnClickListener {
+                askFileNameAndSavePdf()
+            }
     }
 
-    private fun getCurrentBudget(): Float {
+    override fun onCreateOptionsMenu(menu: android.view.Menu?): Boolean {
+        menuInflater.inflate(R.menu.menu_pdf, menu)
+        return true
+    }
 
-        val sharedPref = getSharedPreferences("BUDGET_DATA", MODE_PRIVATE)
+    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
+        if (item.itemId == R.id.action_share_pdf) {
+            sharePdfReport()
+            return true
+        }
+        return super.onOptionsItemSelected(item)
+    }
 
-        val month = sharedPref.getString("last_month", null)
-        val year = sharedPref.getString("last_year", null)
+    private fun sharePdfReport() {
+        val document = android.graphics.pdf.PdfDocument()
+        val width = webView.width.coerceAtLeast(1)
+        val height = (webView.contentHeight * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        val pageInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(width, height, 1).create()
+        val page = document.startPage(pageInfo)
+        webView.draw(page.canvas)
+        document.finishPage(page)
 
-        return if (month != null && year != null) {
-            val key = "budget_${month}_${year}"
-            sharedPref.getFloat(key, 0f)
-        } else {
-            0f
+        val outFile = File(cacheDir, "Grocery_Report.pdf")
+        try {
+            FileOutputStream(outFile).use { document.writeTo(it) }
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this,
+                "${packageName}.fileprovider",
+                outFile
+            )
+            val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(android.content.Intent.createChooser(shareIntent, getString(R.string.share_report)))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Unable to share PDF", Toast.LENGTH_SHORT).show()
+        } finally {
+            document.close()
         }
     }
     private fun askFileNameAndSavePdf() {

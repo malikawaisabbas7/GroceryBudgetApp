@@ -29,6 +29,6 @@ class BudgetHistoryAdapter(
 
         holder.month.text = item.month
         holder.year.text = item.year
-        holder.amount.text = "PKR ${item.amount}"
+        holder.amount.text = "PKR %,d".format(item.amount.toInt())
     }
 }

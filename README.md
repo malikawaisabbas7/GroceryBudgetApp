@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="app/src/main/ic_launcher-playstore.png?v=2" width="110" alt="Grocery Budget App Logo"/>
+</p>
+
 # 🛒 Grocery List & Budget Management App
 
 [![Android SDK](https://img.shields.io/badge/API-24%2B%20%28Android%207.0%2B%29-brightgreen.svg)](https://developer.android.com)

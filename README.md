@@ -13,7 +13,7 @@ An intuitive, offline-first native Android application designed to help users tr
 ## 🎥 Live App Demo
 
 <p align="center">
-  <img src="docs/screenshots/demo.gif?v=2" width="260" alt="Grocery List & Budget Management App Live Demo"/>
+  <img src="docs/screenshots/demo.gif?v=3" width="260" alt="Grocery List & Budget Management App Live Demo"/>
 </p>
 
 ---

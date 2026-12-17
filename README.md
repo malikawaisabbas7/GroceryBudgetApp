@@ -10,6 +10,14 @@ An intuitive, offline-first native Android application designed to help users tr
 
 ---
 
+## 🎥 Live App Demo
+
+<p align="center">
+  <img src="docs/screenshots/demo.gif" width="260" alt="Grocery List & Budget Management App Live Demo"/>
+</p>
+
+---
+
 ## 📌 Problem Statement & Solution
 
 ### The Problem
@@ -31,11 +39,11 @@ The application's user interface is built using **Material Design 3**, `Constrai
 
 | XML Layout File | Screen / View Name | Detailed Component Review & Purpose |
 | :--- | :--- | :--- |
-| `activity_main.xml` | **Main Dashboard Screen** | Displays the current month's total budget, remaining balance, real-time `LinearProgressIndicator` budget bar, dynamic warning header (`⚠ Budget Exceeded!` / `⚠ Low Budget Warning!`), search bar, grocery `RecyclerView`, Floating Action Buttons (Add Item & Budget Selector), and `BottomNavigationView`. |
+| `activity_main.xml` | **Main Dashboard Screen** | Displays the current month's total budget, spent & remaining balance with `% used`, real-time `LinearProgressIndicator` budget bar, `Set budget` pill button, full-width `+ Add item` CTA, horizontal category filter chips, search bar, swipe-to-delete with Undo, grocery `RecyclerView`, and `BottomNavigationView`. |
 | `activity_add_item.xml` | **Add / Edit Item Screen** | Input form containing `TextInputEditText` for item name, price, quantity, dynamic `TextView` displaying real-time **Unit Price** (`price / quantity`), `Spinner` for Payment Mode (*Cash, Card, Easypaisa, JazzCash*), `Spinner` for Category with inline `+ Add Category` popup, and `MaterialButton` to save item. |
 | `activity_budget.xml` | **Budget Configuration Screen** | Interface featuring Month and Year `Spinners` (auto-selected to current date), target budget input field, **Save Budget** `MaterialButton`, and link to view past budget history. |
 | `activity_reports.xml` | **Visual Analytics Screen** | Analytics dashboard with total spent vs total budget headers, category-wise progress bars, payment channel progress bars, 6-month predictive spending forecast, top habit insights, and two **MPAndroidChart** `BarChart` views (Weekly 4-week trend & Monthly 6-month trend). |
-| `activity_pdf.xml` | **PDF Exporter & Preview** | Embedded `WebView` rendering a custom HTML summary table (Budget, Spent, Remaining, Itemized list) with an automated save dialog exporting the canvas as a `.pdf` file to `Documents/GroceryApp` via `MediaStore`. |
+| `activity_pdf.xml` | **PDF Exporter & Preview** | Embedded `WebView` rendering a custom HTML summary table (Budget, Spent, Remaining, Itemized list) with a **Save PDF** FAB (`MediaStore`) and a **Share PDF** toolbar action (`FileProvider`). |
 | `activity_settings.xml` | **Settings & Profile Screen** | Profile header displaying user name and email, `SwitchMaterial` for **Dark Mode** toggle (backed by `AppCompatDelegate`), Clear All Data button, PDF report link, About App link, and Logout action. |
 | `activity_login.xml` | **Login Screen** | Authentication screen with email and password fields, **Sign In** button, **Forgot Password?** trigger, and navigation link to Registration. |
 | `activity_register.xml` | **User Registration Screen** | Onboarding screen with Full Name, Email, Password, and Confirm Password fields with local credential creation. |
@@ -45,7 +53,7 @@ The application's user interface is built using **Material Design 3**, `Constrai
 | `activity_about.xml` | **About Application** | Info screen detailing app version, features overview, developer credits, and system specifications. |
 
 ### Item & Row Layouts
-* `activity_item_grocery.xml` – Grocery List Item Row featuring item name, total price formatted in PKR, quantity, calculated unit price, payment mode badge, category label, date timestamp, edit/delete action buttons, and dynamic over-budget background state (`bg_item_overbudget` vs `bg_item_normal`).
+* `activity_item_grocery.xml` – Grocery List Item Row featuring a purchased check-off checkbox (with strike-through), category-tinted icon badge, item name, total price formatted in PKR, quantity, calculated unit price, payment mode, category, date timestamp, edit/delete action buttons, and dynamic over-budget background state (`bg_item_overbudget` vs `bg_item_normal`).
 * `item_budget_history.xml` – Budget history entry card showing Month/Year, configured budget amount, and entry timestamp.
 * `row_report_payment_mode.xml` – Progress row layout for spending breakdowns by category or payment channel.
 
@@ -56,17 +64,17 @@ The application's user interface is built using **Material Design 3**, `Constrai
 ### 🔐 Authentication & Onboarding
 | Login | Register | Forgot Password |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/01_login.png" width="210"/> | <img src="docs/screenshots/02_register.png" width="210"/> | <img src="docs/screenshots/03_forgot_password.png" width="210"/> |
+| <img src="docs/screenshots/01_login.png?v=2" width="210"/> | <img src="docs/screenshots/02_register.png?v=2" width="210"/> | <img src="docs/screenshots/03_forgot_password.png?v=2" width="210"/> |
 
 ### 🛒 Core Shopping & Budgeting
 | Home Dashboard | Add / Edit Item | Set Monthly Budget | Budget History |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/05_dashboard.png" width="210"/> | <img src="docs/screenshots/06_add_item.png" width="210"/> | <img src="docs/screenshots/07_set_budget.png" width="210"/> | <img src="docs/screenshots/08_budget_history.png" width="210"/> |
+| <img src="docs/screenshots/05_dashboard.png?v=2" width="210"/> | <img src="docs/screenshots/06_add_item.png?v=2" width="210"/> | <img src="docs/screenshots/07_set_budget.png?v=2" width="210"/> | <img src="docs/screenshots/08_budget_history.png?v=2" width="210"/> |
 
 ### 📊 Analytics, PDF Export & Settings
 | Spending Analytics | PDF Report Preview | Settings & Dark Mode | About App |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/09_reports_analytics.png" width="210"/> | <img src="docs/screenshots/10_pdf_preview.png" width="210"/> | <img src="docs/screenshots/11_settings.png" width="210"/> | <img src="docs/screenshots/12_about.png" width="210"/> |
+| <img src="docs/screenshots/09_reports_analytics.png?v=2" width="210"/> | <img src="docs/screenshots/10_pdf_preview.png?v=2" width="210"/> | <img src="docs/screenshots/11_settings.png?v=2" width="210"/> | <img src="docs/screenshots/12_about.png?v=2" width="210"/> |
 
 ---
 
@@ -119,7 +127,7 @@ The application's user interface is built using **Material Design 3**, `Constrai
 ```
 com.example.grocerybudgetapp
 ├── adapter/
-│   └── GroceryAdapter.kt               # RecyclerView adapter with over-budget highlighting
+│   └── GroceryAdapter.kt               # DiffUtil-backed ListAdapter with badges & purchased state
 ├── auth/
 │   └── AuthManager.kt                 # Local authentication & OTP generation
 ├── model/
